@@ -16,8 +16,11 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -42,19 +45,22 @@ public class EnvioFacturaService implements EnviarFacturaUseCase {
 
   @Override
   public CorreoPreparado enviarFactura(String correoElectronico, String numeroTicket) {
-    Factura factura = facturaRepo.findByNoTicket(numeroTicket)
+    List<String> tickets = ticketsPermitidos(numeroTicket);
+    Factura factura = buscarFactura(tickets)
         .orElseThrow(() -> new FacturaNoEncontradaException(
           "No se encontro ninguna factura asociada al ticket: " + numeroTicket));
     CorreoPreparado preparado = construirCorreo(factura);
-    enviar(correoElectronico, preparado, factura);
-    log.info("Correo enviado a: " + correoElectronico + " con el asunto: " + preparado.asunto());
+    List<String> destinatarios = CorreosDestino.parse(correoElectronico);
+    enviar(destinatarios, preparado, factura);
+    log.info("Correo enviado a: {} con el asunto: {}", destinatarios, preparado.asunto());
     return preparado;
   }
 
   @Override
   public CorreoPreparado reenviarFactura(String correoElectronico, String numeroTicket,
       String fecha, BigDecimal total) {
-    Factura factura = facturaRepo.findByNoTicket(numeroTicket)
+    List<String> tickets = ticketsPermitidos(numeroTicket);
+    Factura factura = buscarFactura(tickets)
         .orElseThrow(() -> {
           log.warn("No se reenvia correo: la factura con los datos proporcionados no fue encontrada: {}", numeroTicket);
           return new FacturaNoEncontradaException(
@@ -65,10 +71,36 @@ public class EnvioFacturaService implements EnviarFacturaUseCase {
       throw new FacturaNoEncontradaException("Factura no encontrada con los datos ingresados");
     }
     // El correo solo se envia si la factura fue encontrada.
+    List<String> destinatarios = CorreosDestino.parse(correoElectronico);
     CorreoPreparado preparado = construirCorreo(factura);
-    enviar(correoElectronico, preparado, factura);
-    log.info("Correo reenviado a: " + correoElectronico + " con el asunto: " + preparado.asunto());
+    enviar(destinatarios, preparado, factura);
+    log.info("Correo reenviado a: {} con el asunto: {}", destinatarios, preparado.asunto());
     return preparado;
+  }
+
+  private List<String> ticketsPermitidos(String numeroTicket) {
+    List<String> tickets = TicketsReferencia.parse(numeroTicket);
+    if (tickets.size() > 1 && !esAdmin()) {
+      throw new AccessDeniedException(
+          "Solo los administradores pueden enviar comprobantes con varios tickets");
+    }
+    return tickets;
+  }
+
+  private Optional<Factura> buscarFactura(List<String> tickets) {
+    for (String ticket : tickets) {
+      Optional<Factura> encontrada = facturaRepo.findByNoTicket(ticket);
+      if (encontrada.isPresent()) {
+        return encontrada;
+      }
+    }
+    return Optional.empty();
+  }
+
+  private boolean esAdmin() {
+    var auth = SecurityContextHolder.getContext().getAuthentication();
+    return auth != null && auth.getAuthorities().stream()
+        .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
   }
 
   private CorreoPreparado construirCorreo(Factura factura) {
@@ -79,14 +111,16 @@ public class EnvioFacturaService implements EnviarFacturaUseCase {
       "cliente=" + (factura.getCliente() != null ? factura.getCliente() : "Sin nombre"));
   }
 
-  private void enviar(String correoElectronico, CorreoPreparado preparado, Factura factura) {
+  private void enviar(List<String> destinatarios, CorreoPreparado preparado, Factura factura) {
     List<File> adjuntos = adjuntarXmlYPdf(factura);
-    if (adjuntos.isEmpty()) {
-      correo.enviarTextoPlano(correoElectronico, preparado.asunto(), preparado.contenido());
-      return;
+    for (String destinatario : destinatarios) {
+      if (adjuntos.isEmpty()) {
+        correo.enviarTextoPlano(destinatario, preparado.asunto(), preparado.contenido());
+      } else {
+        correo.enviarTextoPlanoConAdjuntos(destinatario, preparado.asunto(),
+            preparado.contenido(), adjuntos);
+      }
     }
-    correo.enviarTextoPlanoConAdjuntos(correoElectronico, preparado.asunto(),
-        preparado.contenido(), adjuntos);
   }
 
   private List<File> adjuntarXmlYPdf(Factura factura) {

@@ -25,7 +25,8 @@ class TicketServiceTest {
 
   private Ticket ticket() {
     return new Ticket("123", new BigDecimal("100.00"), new BigDecimal("100.00"), null,
-        "CLOSED", "EAT-IN", null, null, "Paula", "Mesa 1", null, true, List.of(), List.of());
+        "CLOSED", "EAT-IN", null, null, "Paula", "Mesa 1", null, true, List.of(),
+        List.of(new TicketPago("20", "Efectivo", new BigDecimal("100.00"))));
   }
 
   @Test
@@ -66,5 +67,28 @@ class TicketServiceTest {
     when(fudoTicketPort.buscarPorFolio("789")).thenReturn(Optional.of(abierto));
 
     assertThat(service.obtenerTicket("789").getNumeroTicket()).isEqualTo("789");
+  }
+
+  @Test
+  void obtenerTicket_estadoCerradoSinPagos_rechaza() {
+    Ticket cerradoSinPagos = new Ticket("321", new BigDecimal("100.00"), new BigDecimal("100.00"), null,
+        "CLOSED", "EAT-IN", null, null, "Paula", "Mesa 1", null, true, List.of(), List.of());
+    when(fudoTicketPort.buscarPorFolio("321")).thenReturn(Optional.of(cerradoSinPagos));
+
+    assertThatThrownBy(() -> service.obtenerTicket("321"))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("no tiene metodo de pago");
+  }
+
+  @Test
+  void obtenerTicket_estadoCerradoPagoSinMetodo_rechaza() {
+    Ticket cerradoSinMetodo = new Ticket("654", new BigDecimal("100.00"), new BigDecimal("100.00"), null,
+        "CLOSED", "EAT-IN", null, null, "Paula", "Mesa 1", null, true, List.of(),
+        List.of(new TicketPago("20", "  ", new BigDecimal("100.00"))));
+    when(fudoTicketPort.buscarPorFolio("654")).thenReturn(Optional.of(cerradoSinMetodo));
+
+    assertThatThrownBy(() -> service.obtenerTicket("654"))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("no tiene metodo de pago");
   }
 }

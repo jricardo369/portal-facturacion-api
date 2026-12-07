@@ -3,6 +3,8 @@ package com.portalfacturacion.domain.model;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 public class Ticket {
   private String numeroTicket;
@@ -81,6 +83,19 @@ public class Ticket {
   public void setItems(List<TicketItem> items) { this.items = items; }
   public List<TicketPago> getPagos() { return pagos; }
   public void setPagos(List<TicketPago> pagos) { this.pagos = pagos; }
+
+  public String getTipoPago() {
+    if (pagos == null || pagos.isEmpty()) {
+      return null;
+    }
+    String texto = pagos.stream()
+        .filter(Objects::nonNull)
+        .map(TicketPago::getMetodo)
+        .filter(metodo -> metodo != null && !metodo.isBlank())
+        .distinct()
+        .collect(Collectors.joining(" + "));
+    return texto.isBlank() ? null : texto;
+  }
 
   public List<Ticket> getTickets() { return tickets; }
   public void setTickets(List<Ticket> tickets) { this.tickets = tickets == null ? List.of() : List.copyOf(tickets); }

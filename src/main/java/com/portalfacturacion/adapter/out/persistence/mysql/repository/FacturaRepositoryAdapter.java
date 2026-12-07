@@ -142,6 +142,7 @@ public PagedResult<Factura> findConFiltros(Instant desde, Instant hasta, String 
              tf.setIsr(te.getIsr());
              tf.setCedular(te.getCedular());
              tf.setTotal(te.getTotal());
+             tf.setFormaPago(te.getFormaPago());
              return tf;
            }).toList());
       return f;
@@ -165,6 +166,7 @@ public PagedResult<Factura> findConFiltros(Instant desde, Instant hasta, String 
       entity.setIsr(ticket.getIsr() != null ? ticket.getIsr() : BigDecimal.ZERO);
       entity.setCedular(ticket.getCedular() != null ? ticket.getCedular() : BigDecimal.ZERO);
       entity.setTotal(ticket.getTotal() != null ? ticket.getTotal() : BigDecimal.ZERO);
+      entity.setFormaPago(ticket.getTipoPago());
       ticketFacturaJpaRepository.save(entity);
     }
   }

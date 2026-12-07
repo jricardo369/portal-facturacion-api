@@ -1,6 +1,7 @@
 package com.portalfacturacion.adapter.out.notification.mail;
 
 import com.portalfacturacion.application.service.CorreoPreparado;
+import com.portalfacturacion.application.service.DestinatarioCorreoResolver;
 import com.portalfacturacion.application.service.PlantillaCorreoService;
 import com.portalfacturacion.configuration.CorreoProperties;
 import jakarta.mail.internet.MimeMessage;
@@ -33,6 +34,7 @@ class SmtpCorreoAdapterTest {
 
   private CorreoProperties props;
   private SmtpCorreoAdapter adapter;
+  private DestinatarioCorreoResolver destinatarioResolver;
 
   @BeforeEach
   void setup() {
@@ -44,7 +46,12 @@ class SmtpCorreoAdapterTest {
     props.setRutaLayouts(temp.toString());
     props.setRutaLogo("http://localhost:8080/api/v1/images/logo.png");
     props.setLogoInline(false);
-    adapter = new SmtpCorreoAdapter(mailSender, props);
+    destinatarioResolver = mock(DestinatarioCorreoResolver.class);
+    lenient().when(destinatarioResolver.resolver()).thenReturn("admin@tudominio.com");
+    adapter = new SmtpCorreoAdapter(mailSender, props,
+        new com.portalfacturacion.application.service.LogoProvider(props),
+        new com.portalfacturacion.application.service.HeaderCorreoProvider(props),
+        destinatarioResolver);
     lenient().when(mailSender.createMimeMessage())
       .thenAnswer(inv -> new MimeMessage(jakarta.mail.Session.getInstance(new Properties())));
   }
@@ -107,6 +114,40 @@ class SmtpCorreoAdapterTest {
       adapter.enviarTextoPlano("cliente@correo.com", "Asunto", "<p>Hola</p>"));
     assertDoesNotThrow(() ->
       adapter.enviarTextoPlanoConAdjuntos("cliente@correo.com", "Asunto", "<p>Hola</p>", List.of()));
+  }
+
+  @Test
+  void falloEnvio_enviaAvisoAlAdmin() throws Exception {
+    doThrow(new RuntimeException("SMTP caido")).when(mailSender).send(any(MimeMessage.class));
+
+    adapter.enviarTextoPlano("cliente@correo.com", "Asunto", "<p>Hola</p>");
+
+    ArgumentCaptor<MimeMessage> captor = ArgumentCaptor.forClass(MimeMessage.class);
+    verify(mailSender, times(2)).send(captor.capture());
+    MimeMessage aviso = captor.getAllValues().get(1);
+    assertEquals("admin@tudominio.com",
+        ((jakarta.mail.internet.InternetAddress) aviso.getAllRecipients()[0]).getAddress());
+    assertTrue(aviso.getSubject().contains("Fallo"));
+  }
+
+  @Test
+  void falloEnvio_noAvisaSiAdminEsElMismoDestinatario() {
+    when(destinatarioResolver.resolver()).thenReturn("cliente@correo.com");
+    doThrow(new RuntimeException("SMTP caido")).when(mailSender).send(any(MimeMessage.class));
+
+    adapter.enviarTextoPlano("cliente@correo.com", "Asunto", "<p>Hola</p>");
+
+    verify(mailSender, times(1)).send(any(MimeMessage.class));
+  }
+
+  @Test
+  void falloEnvio_noAvisaSiAdminVacio() {
+    when(destinatarioResolver.resolver()).thenReturn("  ");
+    doThrow(new RuntimeException("SMTP caido")).when(mailSender).send(any(MimeMessage.class));
+
+    adapter.enviarTextoPlano("cliente@correo.com", "Asunto", "<p>Hola</p>");
+
+    verify(mailSender, times(1)).send(any(MimeMessage.class));
   }
 
   @Test

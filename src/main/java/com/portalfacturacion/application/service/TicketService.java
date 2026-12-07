@@ -33,5 +33,6 @@ public class TicketService implements ConsultarTicketUseCase {
     if (!cerrado && sinPagos) {
       throw new IllegalArgumentException("El ticket no tiene el estatus correcto para su facturación");
     }
+    TicketPagoValidator.validar(ticket);
   }
 }

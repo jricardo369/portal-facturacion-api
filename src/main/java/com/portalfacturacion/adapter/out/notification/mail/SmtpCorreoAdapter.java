@@ -1,6 +1,7 @@
 package com.portalfacturacion.adapter.out.notification.mail;
 
 import com.portalfacturacion.application.port.out.notification.CorreoPort;
+import com.portalfacturacion.application.service.DestinatarioCorreoResolver;
 import com.portalfacturacion.application.service.HeaderCorreoProvider;
 import com.portalfacturacion.application.service.LogoProvider;
 
@@ -11,6 +12,7 @@ import jakarta.mail.internet.MimeMessage;
 import jakarta.mail.internet.MimeMultipart;
 import java.io.File;
 import java.nio.file.Files;
+import java.time.Instant;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,21 +31,24 @@ public class SmtpCorreoAdapter implements CorreoPort {
   private final CorreoProperties props;
   private final LogoProvider logos;
   private final HeaderCorreoProvider header;
+  private final DestinatarioCorreoResolver destinatarioResolver;
 
   public SmtpCorreoAdapter(JavaMailSender mailSender, CorreoProperties props) {
-    this(mailSender, props, new LogoProvider(props), new HeaderCorreoProvider(props));
+    this(mailSender, props, new LogoProvider(props), new HeaderCorreoProvider(props), null);
   }
 
   public SmtpCorreoAdapter(JavaMailSender mailSender, CorreoProperties props, LogoProvider logos) {
-    this(mailSender, props, logos, new HeaderCorreoProvider(props));
+    this(mailSender, props, logos, new HeaderCorreoProvider(props), null);
   }
 
   @Autowired
-  public SmtpCorreoAdapter(JavaMailSender mailSender, CorreoProperties props, LogoProvider logos, HeaderCorreoProvider header) {
+  public SmtpCorreoAdapter(JavaMailSender mailSender, CorreoProperties props, LogoProvider logos,
+      HeaderCorreoProvider header, DestinatarioCorreoResolver destinatarioResolver) {
     this.mailSender = mailSender;
     this.props = props;
     this.logos = logos;
     this.header = header;
+    this.destinatarioResolver = destinatarioResolver;
   }
 
   @Async("correoExecutor")
@@ -70,6 +75,30 @@ public class SmtpCorreoAdapter implements CorreoPort {
     } catch (Exception e) {
       log.error("Fallo envio de correo a={} asunto={}. No se interrumpe el proceso. error={}",
         destinatario, asunto, e.getMessage(), e);
+      notificarFalloAdmin(destinatario, asunto, e);
+    }
+  }
+
+  private void notificarFalloAdmin(String destinatario, String asunto, Exception error) {
+    try {
+      String admin = destinatarioResolver != null ? destinatarioResolver.resolver() : null;
+      if (admin == null || admin.isBlank() || admin.equalsIgnoreCase(destinatario)) {
+        return;
+      }
+      MimeMessage alerta = mailSender.createMimeMessage();
+      alerta.setFrom(new InternetAddress(props.remitenteEfectivo()));
+      alerta.setRecipient(jakarta.mail.Message.RecipientType.TO, new InternetAddress(admin));
+      alerta.setSubject("Fallo al enviar correo: " + (asunto != null ? asunto : ""), "UTF-8");
+      String texto = "No se pudo enviar un correo.\n\n"
+          + "Destinatario: " + destinatario + "\n"
+          + "Asunto: " + asunto + "\n"
+          + "Error: " + (error != null ? error.getMessage() : "") + "\n"
+          + "Fecha: " + Instant.now();
+      alerta.setText(texto, "UTF-8");
+      mailSender.send(alerta);
+      log.info("Aviso de fallo enviado al admin={} por el fallo a={}", admin, destinatario);
+    } catch (Exception e) {
+      log.error("No se pudo enviar el aviso de fallo al admin. error={}", e.getMessage(), e);
     }
   }
 

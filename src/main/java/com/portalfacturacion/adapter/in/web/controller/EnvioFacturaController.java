@@ -5,6 +5,7 @@ import com.portalfacturacion.adapter.in.web.request.ReenviarFacturaRequest;
 import com.portalfacturacion.adapter.in.web.response.EnvioFacturaResponse;
 import com.portalfacturacion.application.port.in.factura.EnviarFacturaUseCase;
 import com.portalfacturacion.application.service.CorreoPreparado;
+import com.portalfacturacion.application.service.CorreosDestino;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -37,7 +38,8 @@ public class EnvioFacturaController {
         request.correoElectronico(), request.numeroTicket(), request.fecha(), request.total());
     return ResponseEntity.accepted().body(
         new EnvioFacturaResponse(
-          "Correo reenviado correctamente a " + request.correoElectronico(),
+          "Correo reenviado correctamente a "
+              + String.join(", ", CorreosDestino.parse(request.correoElectronico())),
           request.numeroTicket()));
   }
 
@@ -51,7 +53,8 @@ public class EnvioFacturaController {
     CorreoPreparado enviado = useCase.enviarFactura(
         request.correoElectronico(), request.numeroTicket());
     return ResponseEntity.accepted().body(
-        new EnvioFacturaResponse("Correo enviado correctamente a " + request.correoElectronico(),
+        new EnvioFacturaResponse("Correo enviado correctamente a "
+          + String.join(", ", CorreosDestino.parse(request.correoElectronico())),
           request.numeroTicket()));
   }
 }

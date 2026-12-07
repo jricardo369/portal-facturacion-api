@@ -65,6 +65,6 @@ public class FacturaController {
 
   private TicketFacturaResponse toTicketFacturaResponse(com.portalfacturacion.domain.model.TicketFactura t) {
     return new TicketFacturaResponse(t.getId(), t.getNumeroTicket(), t.getFechaEmision(), t.getHora(),
-        t.getSubtotal(), t.getIva(), t.getIsr(), t.getCedular(), t.getTotal());
+        t.getSubtotal(), t.getIva(), t.getIsr(), t.getCedular(), t.getTotal(), t.getFormaPago());
   }
 }

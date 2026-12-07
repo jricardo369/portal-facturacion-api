@@ -18,8 +18,8 @@ import org.springframework.stereotype.Service;
 public class CorreoContactoService implements EnviarCorreoContactoUseCase, ActualizarConfiguracionUseCase,
     ObtenerConfiguracionesUseCase {
 
-  public static final String CLAVE_CORREO_DUDAS = "correo_dudas_aclaraciones";
-  public static final String CORREO_DEFECTO = "osodespiertocoffee@gmail.com";
+  public static final String CLAVE_CORREO_DUDAS = DestinatarioCorreoResolver.CLAVE_CORREO_DUDAS;
+  public static final String CORREO_DEFECTO = DestinatarioCorreoResolver.CORREO_DEFECTO;
   private static final String LAYOUT_DUDA = "correo_duda.html";
   private static final String LAYOUT_ACLARACION = "correo_aclaracion.html";
 
@@ -28,12 +28,15 @@ public class CorreoContactoService implements EnviarCorreoContactoUseCase, Actua
   private final ConfiguracionPort configuracionPort;
   private final PlantillaCorreoService plantillas;
   private final CorreoPort correo;
+  private final DestinatarioCorreoResolver destinatarioResolver;
 
   public CorreoContactoService(ConfiguracionPort configuracionPort,
-      PlantillaCorreoService plantillas, CorreoPort correo) {
+      PlantillaCorreoService plantillas, CorreoPort correo,
+      DestinatarioCorreoResolver destinatarioResolver) {
     this.configuracionPort = configuracionPort;
     this.plantillas = plantillas;
     this.correo = correo;
+    this.destinatarioResolver = destinatarioResolver;
   }
 
   @Override
@@ -94,11 +97,7 @@ public class CorreoContactoService implements EnviarCorreoContactoUseCase, Actua
   }
 
   public String resolverDestinatario() {
-    return configuracionPort.findByClave(CLAVE_CORREO_DUDAS)
-        .filter(c -> c.activo() == null || c.activo())
-        .map(Configuracion::valor)
-        .filter(v -> !v.isBlank())
-        .orElse(CORREO_DEFECTO);
+    return destinatarioResolver.resolver();
   }
 
   private Map<String, String> base(SolicitudSoporteCommand command) {

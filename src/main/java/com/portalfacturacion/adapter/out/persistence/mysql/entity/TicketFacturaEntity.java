@@ -44,6 +44,9 @@ public class TicketFacturaEntity {
   @Column(name = "total", nullable = false, precision = 12, scale = 2)
   private BigDecimal total;
 
+  @Column(name = "forma_pago", length = 100)
+  private String formaPago;
+
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt = Instant.now();
 
@@ -67,6 +70,8 @@ public class TicketFacturaEntity {
   public void setCedular(BigDecimal cedular) { this.cedular = cedular; }
   public BigDecimal getTotal() { return total; }
   public void setTotal(BigDecimal total) { this.total = total; }
+  public String getFormaPago() { return formaPago; }
+  public void setFormaPago(String formaPago) { this.formaPago = formaPago; }
   public Instant getCreatedAt() { return createdAt; }
   public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
 }

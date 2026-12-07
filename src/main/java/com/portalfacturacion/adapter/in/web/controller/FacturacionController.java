@@ -191,7 +191,7 @@ public class FacturacionController {
       ticketsResponse.add(new DatosFacturaResponse(tk.getNumeroTicket(), tk.getTotal(), tk.getSubtotal(),
           tk.getImpuestos(), tk.getIva(), tk.getIsr(), tk.getCedular(), tk.getTipoVenta(),
           tk.getFechaEmision(), tk.getFechaCierre(), tk.getCliente(), tk.isFacturable(), tkItems, tkPagos,
-          resolverTipoPago(tkPagos), toClienteResponse(datos.getCliente()), List.of()));
+          tk.getTipoPago(), toClienteResponse(datos.getCliente()), List.of()));
     }
     BigDecimal total = BigDecimal.ZERO;
     BigDecimal subtotal = BigDecimal.ZERO;
@@ -210,19 +210,8 @@ public class FacturacionController {
     return new DatosFacturaResponse(tickets.get(0).getNumeroTicket(), total, subtotal,
         impuesto, iva, isr, cedular, tickets.get(0).getTipoVenta(),
         tickets.get(0).getFechaEmision(), tickets.get(0).getFechaCierre(),
-        tickets.get(0).getCliente(), tickets.get(0).isFacturable(), items, pagos, resolverTipoPago(pagos),
+        tickets.get(0).getCliente(), tickets.get(0).isFacturable(), items, pagos, t.getTipoPago(),
         toClienteResponse(datos.getCliente()), ticketsResponse);
-  }
-
-  private String resolverTipoPago(List<TicketPagoResponse> pagos) {
-    if (pagos == null || pagos.isEmpty()) {
-      return null;
-    }
-    if (pagos.size() == 1) {
-      return pagos.get(0).metodo();
-    }
-    return pagos.stream().map(TicketPagoResponse::metodo).distinct()
-        .collect(java.util.stream.Collectors.joining(" + "));
   }
 
   private ClienteResponse toClienteResponse(Cliente c) {
@@ -238,7 +227,7 @@ public class FacturacionController {
 
   private TicketFacturaResponse toTicketFacturaResponse(com.portalfacturacion.domain.model.TicketFactura t) {
     return new TicketFacturaResponse(t.getId(), t.getNumeroTicket(), t.getFechaEmision(), t.getHora(),
-        t.getSubtotal(), t.getIva(), t.getIsr(), t.getCedular(), t.getTotal());
+        t.getSubtotal(), t.getIva(), t.getIsr(), t.getCedular(), t.getTotal(), t.getFormaPago());
   }
 
   private FacturaResponse toFacturaResponse(Factura f) {

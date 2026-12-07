@@ -13,6 +13,7 @@ public class TicketFactura {
   private BigDecimal isr;
   private BigDecimal cedular;
   private BigDecimal total;
+  private String formaPago;
 
   public TicketFactura() {
   }
@@ -35,4 +36,6 @@ public class TicketFactura {
   public void setCedular(BigDecimal cedular) { this.cedular = cedular; }
   public BigDecimal getTotal() { return total; }
   public void setTotal(BigDecimal total) { this.total = total; }
+  public String getFormaPago() { return formaPago; }
+  public void setFormaPago(String formaPago) { this.formaPago = formaPago; }
 }

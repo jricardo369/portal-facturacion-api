@@ -148,7 +148,7 @@ public class FacturacionService {
     if (numeroTicket == null || numeroTicket.isBlank()) {
       throw new IllegalArgumentException("El numero de ticket es obligatorio");
     }
-    return facturaService.obtenerPorNoTicket(numeroTicket.trim());
+    return facturaService.obtenerPorNoTicket(TicketsReferencia.primero(numeroTicket));
   }
 
   @Transactional(readOnly = true)
@@ -196,6 +196,8 @@ public class FacturacionService {
       throw new IllegalArgumentException("Los datos del cliente son obligatorios para facturar");
     }
     Cliente cliente = datos.getCliente();
+    List<String> destinatarios = CorreosDestino.parse(cliente.getCorreoElectronico());
+    cliente.setCorreoElectronico(destinatarios.get(0));
     cliente.setRfc(validarRfc(cliente.getRfc(), "facturar"));
     if (cliente.getRegimenFiscal() == null
         || cliente.getRegimenFiscal().isBlank()) {
@@ -219,7 +221,7 @@ public class FacturacionService {
       "folio=" + factura.getFolio(),
       "total=" + (factura.getTotal() != null ? factura.getTotal().toPlainString() : "0.00"),
       "cliente=" + (factura.getCliente() != null ? factura.getCliente() : "Sin nombre"));
-    enviarCorreoTrasCommit(guardado.getCorreoElectronico(), preparado.asunto(),
+    enviarCorreoTrasCommit(destinatarios, preparado.asunto(),
         preparado.contenido(), factura);
     return new DatosFactura(datos.getTicket(), guardado);
   }
@@ -229,6 +231,9 @@ public class FacturacionService {
     if (datos == null || datos.getCliente() == null) {
       throw new IllegalArgumentException("Los datos del cliente son obligatorios para refacturar");
     }
+    List<String> destinatarios = CorreosDestino.parse(
+        datos.getCliente().getCorreoElectronico());
+    datos.getCliente().setCorreoElectronico(destinatarios.get(0));
     datos.getCliente().setRfc(validarRfc(datos.getCliente().getRfc(), "refacturar"));
     Cliente guardado = guardarClienteSiCambio(datos.getCliente());
     Factura factura = timbrarYRefacturar(datos.getTicket(), guardado);
@@ -238,7 +243,7 @@ public class FacturacionService {
       "folio=" + factura.getFolio(),
       "total=" + (factura.getTotal() != null ? factura.getTotal().toPlainString() : "0.00"),
       "cliente=" + (factura.getCliente() != null ? factura.getCliente() : "Sin nombre"));
-    enviarCorreoTrasCommit(guardado.getCorreoElectronico(), preparado.asunto(),
+    enviarCorreoTrasCommit(destinatarios, preparado.asunto(),
         preparado.contenido(), factura);
     return new DatosFactura(datos.getTicket(), guardado);
   }
@@ -271,39 +276,53 @@ public class FacturacionService {
         || !Objects.equals(actual.getUsoFactura(), datos.getUsoFactura());
   }
 
-  private void enviarCorreoTrasCommit(String destinatario, String asunto, String contenido,
-                                      Factura factura) {
+  private void enviarCorreoTrasCommit(List<String> destinatarios, String asunto,
+                                      String contenido, Factura factura) {
     if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-      enviarCorreoConAdjuntos(destinatario, asunto, contenido, factura);
+      enviarCorreoConAdjuntos(destinatarios, asunto, contenido, factura);
       return;
     }
     TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
       @Override
       public void afterCommit() {
-        enviarCorreoConAdjuntos(destinatario, asunto, contenido, factura);
+        enviarCorreoConAdjuntos(destinatarios, asunto, contenido, factura);
       }
     });
   }
 
-  private void enviarCorreoConAdjuntos(String destinatario, String asunto, String contenido,
-                                       Factura factura) {
+  private void enviarCorreoConAdjuntos(List<String> destinatarios, String asunto,
+                                       String contenido, Factura factura) {
+    String etiqueta = String.join(", ", destinatarios);
     String facturapiId = factura != null ? factura.getFacturapiId() : null;
     try {
       if (facturapiId == null || facturapiId.isBlank()) {
-        correo.enviarTextoPlano(destinatario, asunto, contenido);
+        enviarTextoPlano(destinatarios, asunto, contenido);
         return;
       }
       List<File> adjuntos = new ArrayList<>();
-      adjuntos.add(crearAdjunto(facturapi.obtenerXml(facturapiId), nombreAdjunto(factura, "xml"), destinatario));
-      adjuntos.add(crearAdjunto(facturapi.obtenerPdf(facturapiId), nombreAdjunto(factura, "pdf"), destinatario));
+      adjuntos.add(crearAdjunto(facturapi.obtenerXml(facturapiId), nombreAdjunto(factura, "xml"), etiqueta));
+      adjuntos.add(crearAdjunto(facturapi.obtenerPdf(facturapiId), nombreAdjunto(factura, "pdf"), etiqueta));
       List<File> validos = adjuntos.stream().filter(java.util.Objects::nonNull).toList();
       if (validos.isEmpty()) {
-        correo.enviarTextoPlano(destinatario, asunto, contenido);
+        enviarTextoPlano(destinatarios, asunto, contenido);
         return;
       }
-      correo.enviarTextoPlanoConAdjuntos(destinatario, asunto, contenido, validos);
+      for (String destinatario : destinatarios) {
+        try {
+          correo.enviarTextoPlanoConAdjuntos(destinatario, asunto, contenido, validos);
+        } catch (Exception ex) {
+          log.warn("No fue posible enviar adjuntos a={}: {}", destinatario, ex.getMessage());
+          correo.enviarTextoPlano(destinatario, asunto, contenido);
+        }
+      }
     } catch (Exception ex) {
-      log.warn("No fue posible adjuntar el CFDI al correo a={}: {}", destinatario, ex.getMessage());
+      log.warn("No fue posible adjuntar el CFDI a={}: {}", etiqueta, ex.getMessage());
+      enviarTextoPlano(destinatarios, asunto, contenido);
+    }
+  }
+
+  private void enviarTextoPlano(List<String> destinatarios, String asunto, String contenido) {
+    for (String destinatario : destinatarios) {
       correo.enviarTextoPlano(destinatario, asunto, contenido);
     }
   }
@@ -389,7 +408,9 @@ public class FacturacionService {
       if (facturaService.existePorNoTicket(noTicket)) {
         throw new FacturaDuplicadaException("La factura ya ha sido generada para el ticket " + noTicket);
       }
-      ticketsValidos.add(completarTicketConFuDo(ticket, noTicket));
+      Ticket completo = completarTicketConFuDo(ticket, noTicket);
+      TicketPagoValidator.validar(completo);
+      ticketsValidos.add(completo);
     }
     Ticket ticketFacturable = ticketsValidos.size() == 1 ? ticketsValidos.get(0) : consolidarTickets(ticketsValidos);
     FacturaTimbrada timbrada = timbrar(ticketFacturable, cliente);
@@ -401,6 +422,7 @@ public class FacturacionService {
   private Factura timbrarYRefacturar(Ticket ticket, Cliente cliente) {
     String noTicket = validarTicketParaFacturar(ticket, "refacturar");
     Ticket ticketFacturable = completarTicketConFuDo(ticket, noTicket);
+    TicketPagoValidator.validar(ticketFacturable);
     Factura previa = facturaPreviaTimbrable(noTicket);
     FacturaTimbrada timbrada = timbrar(ticketFacturable, cliente, previa != null ? previa.getUuid() : null);
     cancelarFacturaPrevia(previa, timbrada.getUuid());
@@ -415,6 +437,8 @@ public class FacturacionService {
     Ticket desdeFudo = null;
     try {
       desdeFudo = ticketService.obtenerTicket(noTicket);
+    } catch (IllegalArgumentException ex) {
+      throw ex;
     } catch (RuntimeException ex) {
       log.warn("No fue posible consultar el ticket {} en FuDo: {}", noTicket, ex.getMessage());
     }
@@ -638,6 +662,12 @@ public class FacturacionService {
     }
     if (metodo.contains("transfer") || metodo.contains("spei")) {
       return "03";
+    }
+    if (metodo.contains("débito") || metodo.contains("debito") || metodo.contains("debit")) {
+      return "28";
+    }
+    if (metodo.contains("crédito") || metodo.contains("credito") || metodo.contains("credit")) {
+      return "04";
     }
     return propiedades.getPaymentForm();
   }

@@ -32,6 +32,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -162,6 +163,99 @@ class FacturacionServiceTest {
     assertThat(adjuntos.getValue().stream().map(File::getName).toList())
         .anyMatch(n -> n.endsWith(".xml"))
         .anyMatch(n -> n.endsWith(".pdf"));
+  }
+
+  @Test
+  void facturar_conVariosCorreos_guardaElPrimeroYEnviaATodos() {
+    Cliente c = cliente();
+    c.setCorreoElectronico("uno@correo.com, dos@correo.com");
+    stubGuardarCliente(c);
+    when(facturaService.existePorNoTicket("T-1")).thenReturn(false);
+    stubFacturacionExitosa();
+
+    service.facturar(new DatosFactura(ticket(), c));
+
+    assertThat(c.getCorreoElectronico()).isEqualTo("uno@correo.com");
+    verify(correo).enviarTextoPlanoConAdjuntos(eq("uno@correo.com"), anyString(),
+        anyString(), anyList());
+    verify(correo).enviarTextoPlanoConAdjuntos(eq("dos@correo.com"), anyString(),
+        anyString(), anyList());
+    verify(facturapi, times(1)).obtenerXml("fp1");
+    verify(facturapi, times(1)).obtenerPdf("fp1");
+  }
+
+  @Test
+  void refacturar_conVariosCorreos_guardaElPrimeroYEnviaATodos() {
+    Cliente c = cliente();
+    c.setCorreoElectronico("uno@correo.com, dos@correo.com");
+    when(clienteService.obtenerPorRfc("AAAA111111AAA")).thenReturn(c);
+    when(facturapi.timbrar(any(SolicitudTimbrado.class))).thenReturn(timbrada("fp2", "uuid-2"));
+    when(facturaService.obtenerPorNoTicket("T-1"))
+        .thenThrow(new FacturaNoEncontradaException("no existe"));
+    stubCrearFactura();
+    when(facturapi.obtenerXml("fp2")).thenReturn("<xml/>".getBytes());
+    when(facturapi.obtenerPdf("fp2")).thenReturn("pdf".getBytes());
+
+    service.refacturar(new DatosFactura(ticket(), c));
+
+    assertThat(c.getCorreoElectronico()).isEqualTo("uno@correo.com");
+    verify(correo).enviarTextoPlanoConAdjuntos(eq("uno@correo.com"), anyString(),
+        anyString(), anyList());
+    verify(correo).enviarTextoPlanoConAdjuntos(eq("dos@correo.com"), anyString(),
+        anyString(), anyList());
+    verify(facturapi, times(1)).obtenerXml("fp2");
+    verify(facturapi, times(1)).obtenerPdf("fp2");
+  }
+
+  @Test
+  void facturar_conCorreoInvalido_lanzaErrorAntesDeTimbrar() {
+    Cliente c = cliente();
+    c.setCorreoElectronico("cliente@correo.com, invalido");
+    DatosFactura datos = new DatosFactura(ticket(), c);
+
+    assertThatThrownBy(() -> service.facturar(datos))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("invalido");
+    verify(facturapi, never()).timbrar(any());
+  }
+
+  private void stubFacturacionExitosa() {
+    when(facturapi.timbrar(any(SolicitudTimbrado.class))).thenReturn(timbrada("fp1", "uuid-1"));
+    stubCrearFactura();
+    when(facturapi.obtenerXml("fp1")).thenReturn("<xml/>".getBytes());
+    when(facturapi.obtenerPdf("fp1")).thenReturn("pdf".getBytes());
+  }
+
+  @Test
+  void facturar_conTarjetaDebito_usaFormaPago28() {
+    Cliente c = cliente();
+    stubGuardarCliente(c);
+    when(facturaService.existePorNoTicket("T-1")).thenReturn(false);
+    stubFacturacionExitosa();
+    Ticket tk = ticket();
+    tk.setPagos(List.of(new TicketPago("20", "Tarj. Débito", new BigDecimal("1160.00"))));
+
+    service.facturar(new DatosFactura(tk, c));
+
+    ArgumentCaptor<SolicitudTimbrado> solicitud = ArgumentCaptor.forClass(SolicitudTimbrado.class);
+    verify(facturapi).timbrar(solicitud.capture());
+    assertThat(solicitud.getValue().getFormaPago()).isEqualTo("28");
+  }
+
+  @Test
+  void facturar_conTarjetaCredito_usaFormaPago04() {
+    Cliente c = cliente();
+    stubGuardarCliente(c);
+    when(facturaService.existePorNoTicket("T-1")).thenReturn(false);
+    stubFacturacionExitosa();
+    Ticket tk = ticket();
+    tk.setPagos(List.of(new TicketPago("20", "Tarjeta de Crédito", new BigDecimal("1160.00"))));
+
+    service.facturar(new DatosFactura(tk, c));
+
+    ArgumentCaptor<SolicitudTimbrado> solicitud = ArgumentCaptor.forClass(SolicitudTimbrado.class);
+    verify(facturapi).timbrar(solicitud.capture());
+    assertThat(solicitud.getValue().getFormaPago()).isEqualTo("04");
   }
 
   @Test
@@ -405,6 +499,39 @@ class FacturacionServiceTest {
     assertThatThrownBy(() -> service.refacturar(new DatosFactura(sinPartidas, c)))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("partidas (items)");
+    verify(facturapi, never()).timbrar(any());
+  }
+
+  @Test
+  void facturar_sinPagos_lanzaErrorAntesDeTimbrar() {
+    Cliente c = cliente();
+    stubGuardarCliente(c);
+    when(facturaService.existePorNoTicket("T-1")).thenReturn(false);
+    Ticket sinPagos = new Ticket("T-1", new BigDecimal("1160.00"), new BigDecimal("1160.00"), null,
+        "CLOSED", "EAT-IN", Instant.now(), Instant.now(), "Cliente Ticket", "Mesa 1", null, true,
+        List.of(new TicketItem("10", "Cafe", BigDecimal.ONE, new BigDecimal("1160.00"),
+            new BigDecimal("1160.00"))),
+        List.of());
+
+    assertThatThrownBy(() -> service.facturar(new DatosFactura(sinPagos, c)))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("no tiene metodo de pago");
+    verify(facturapi, never()).timbrar(any());
+  }
+
+  @Test
+  void refacturar_sinMetodoDePago_lanzaErrorAntesDeTimbrar() {
+    Cliente c = cliente();
+    when(clienteService.obtenerPorRfc("AAAA111111AAA")).thenReturn(c);
+    Ticket sinMetodo = new Ticket("T-1", new BigDecimal("1160.00"), new BigDecimal("1160.00"), null,
+        "CLOSED", "EAT-IN", Instant.now(), Instant.now(), "Cliente Ticket", "Mesa 1", null, true,
+        List.of(new TicketItem("10", "Cafe", BigDecimal.ONE, new BigDecimal("1160.00"),
+            new BigDecimal("1160.00"))),
+        List.of(new TicketPago("20", null, new BigDecimal("1160.00"))));
+
+    assertThatThrownBy(() -> service.refacturar(new DatosFactura(sinMetodo, c)))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("no tiene metodo de pago");
     verify(facturapi, never()).timbrar(any());
   }
 
