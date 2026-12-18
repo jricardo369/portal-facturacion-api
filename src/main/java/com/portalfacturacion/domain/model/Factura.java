@@ -12,6 +12,7 @@ public class Factura {
   private String cliente;
   private String rfc;
   private String razonSocial;
+  private String correo;
   private BigDecimal subtotal;
   private BigDecimal impuesto;
   private BigDecimal iva;
@@ -66,6 +67,8 @@ public class Factura {
   public void setRfc(String rfc) { this.rfc = rfc; }
   public String getRazonSocial() { return razonSocial; }
   public void setRazonSocial(String razonSocial) { this.razonSocial = razonSocial; }
+  public String getCorreo() { return correo; }
+  public void setCorreo(String correo) { this.correo = correo; }
   public BigDecimal getSubtotal() { return subtotal; }
   public void setSubtotal(BigDecimal subtotal) { this.subtotal = subtotal; }
   public BigDecimal getImpuesto() { return impuesto; }

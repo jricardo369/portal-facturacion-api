@@ -197,7 +197,8 @@ public class FacturacionService {
     }
     Cliente cliente = datos.getCliente();
     List<String> destinatarios = CorreosDestino.parse(cliente.getCorreoElectronico());
-    cliente.setCorreoElectronico(destinatarios.get(0));
+    String correoEnvio = destinatarios.get(0);
+    cliente.setCorreoElectronico(correoEnvio);
     cliente.setRfc(validarRfc(cliente.getRfc(), "facturar"));
     if (cliente.getRegimenFiscal() == null
         || cliente.getRegimenFiscal().isBlank()) {
@@ -214,7 +215,7 @@ public class FacturacionService {
         ? datos.getTickets()
         : List.of(datos.getTicket());
     validarAdminMultiTicket(ticketsParaFacturar);
-    Factura factura = timbrarYRegistrar(ticketsParaFacturar, guardado);
+    Factura factura = timbrarYRegistrar(ticketsParaFacturar, guardado, correoEnvio);
     aplicarMontosTimbrados(ticketsParaFacturar.get(0), factura);
     CorreoPreparado preparado = plantillas.construirCorreo("correo_factura.html",
       "titulo=" + "Facturación Oso Despierto",
@@ -233,10 +234,11 @@ public class FacturacionService {
     }
     List<String> destinatarios = CorreosDestino.parse(
         datos.getCliente().getCorreoElectronico());
-    datos.getCliente().setCorreoElectronico(destinatarios.get(0));
+    String correoEnvio = destinatarios.get(0);
+    datos.getCliente().setCorreoElectronico(correoEnvio);
     datos.getCliente().setRfc(validarRfc(datos.getCliente().getRfc(), "refacturar"));
     Cliente guardado = guardarClienteSiCambio(datos.getCliente());
-    Factura factura = timbrarYRefacturar(datos.getTicket(), guardado);
+    Factura factura = timbrarYRefacturar(datos.getTicket(), guardado, correoEnvio);
     aplicarMontosTimbrados(datos.getTicket(), factura);
     CorreoPreparado preparado = plantillas.construirCorreo("correo_factura.html",
       "titulo=" + "Refacturación Oso Despierto",
@@ -401,7 +403,7 @@ public class FacturacionService {
     return factura.getFacturapiId();
   }
 
-  private Factura timbrarYRegistrar(List<Ticket> tickets, Cliente cliente) {
+  private Factura timbrarYRegistrar(List<Ticket> tickets, Cliente cliente, String correoEnvio) {
     List<Ticket> ticketsValidos = new ArrayList<>();
     for (Ticket ticket : tickets) {
       String noTicket = validarTicketParaFacturar(ticket, "facturar");
@@ -414,19 +416,19 @@ public class FacturacionService {
     }
     Ticket ticketFacturable = ticketsValidos.size() == 1 ? ticketsValidos.get(0) : consolidarTickets(ticketsValidos);
     FacturaTimbrada timbrada = timbrar(ticketFacturable, cliente);
-    Factura factura = crearFactura(ticketFacturable, cliente, ticketsValidos.get(0).getNumeroTicket().trim(), timbrada);
+    Factura factura = crearFactura(ticketFacturable, cliente, ticketsValidos.get(0).getNumeroTicket().trim(), timbrada, correoEnvio);
     facturaService.guardarTicketsFactura(factura.getIdFactura(), ticketsValidos);
     return factura;
   }
 
-  private Factura timbrarYRefacturar(Ticket ticket, Cliente cliente) {
+  private Factura timbrarYRefacturar(Ticket ticket, Cliente cliente, String correoEnvio) {
     String noTicket = validarTicketParaFacturar(ticket, "refacturar");
     Ticket ticketFacturable = completarTicketConFuDo(ticket, noTicket);
     TicketPagoValidator.validar(ticketFacturable);
     Factura previa = facturaPreviaTimbrable(noTicket);
     FacturaTimbrada timbrada = timbrar(ticketFacturable, cliente, previa != null ? previa.getUuid() : null);
     cancelarFacturaPrevia(previa, timbrada.getUuid());
-    return crearFactura(ticketFacturable, cliente, noTicket, timbrada);
+    return crearFactura(ticketFacturable, cliente, noTicket, timbrada, correoEnvio);
   }
 
   private Ticket completarTicketConFuDo(Ticket ticket, String noTicket) {
@@ -706,7 +708,7 @@ public class FacturacionService {
   }
 
   private Factura crearFactura(Ticket ticket, Cliente cliente, String noTicket,
-                               FacturaTimbrada timbrada) {
+                               FacturaTimbrada timbrada, String correoEnvio) {
     Factura factura = new Factura();
     factura.setFolio(timbrada.getFolio() != null ? timbrada.getFolio() : noTicket);
     factura.setSerie(timbrada.getSerie() != null ? timbrada.getSerie() : "");
@@ -720,6 +722,7 @@ public class FacturacionService {
     factura.setCliente(cliente.getRazonSocial());
     factura.setRfc(cliente.getRfc());
     factura.setRazonSocial(cliente.getRazonSocial());
+    factura.setCorreo(correoEnvio);
     factura.setSubtotal(timbrada.getSubtotal() != null ? timbrada.getSubtotal() : ticket.getSubtotal());
     factura.setImpuesto(timbrada.getImpuesto() != null ? timbrada.getImpuesto() : ticket.getImpuestos());
     factura.setIva(ticket.getIva());

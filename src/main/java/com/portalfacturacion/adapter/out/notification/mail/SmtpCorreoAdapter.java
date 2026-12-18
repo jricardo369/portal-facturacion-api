@@ -71,10 +71,10 @@ public class SmtpCorreoAdapter implements CorreoPort {
       }
       MimeMessage message = construirMensaje(destinatario, asunto, contenido, adjuntos);
       mailSender.send(message);
-      log.info("Correo enviado de={} a={} asunto={}", props.remitenteEfectivo(), destinatario, asunto);
+      log.info("Correo aceptado por SMTP de={} a={} asunto={}", props.remitenteEfectivo(), destinatario, asunto);
     } catch (Exception e) {
-      log.error("Fallo envio de correo a={} asunto={}. No se interrumpe el proceso. error={}",
-        destinatario, asunto, e.getMessage(), e);
+      log.error("Fallo envio de correo a={} asunto={} tipoError={}. No se interrumpe el proceso. error={}",
+        destinatario, asunto, e.getClass().getSimpleName(), e.getMessage(), e);
       notificarFalloAdmin(destinatario, asunto, e);
     }
   }

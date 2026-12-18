@@ -67,7 +67,7 @@ public class CorreoContactoService implements EnviarCorreoContactoUseCase, Actua
 
     String contenido = plantillas.construirContenido(layout, parametros);
     correo.enviarTextoPlano(destinatario, asunto, contenido);
-    log.info("Correo de contacto enviado. motivo={} destinatario={}", motivo, destinatario);
+    log.info("Correo de contacto encolado. motivo={} destinatario={}", motivo, destinatario);
   }
 
   @Override

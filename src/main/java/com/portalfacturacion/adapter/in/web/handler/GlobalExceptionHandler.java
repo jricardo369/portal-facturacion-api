@@ -104,7 +104,11 @@ public class GlobalExceptionHandler {
 
   @ExceptionHandler(AccessDeniedException.class)
   public ProblemDetail forbidden(AccessDeniedException ex, HttpServletRequest req) {
-    return build(HttpStatus.FORBIDDEN, "Forbidden", "No tiene permisos suficientes", "forbidden", req);
+    String detalle = (ex.getMessage() != null && !ex.getMessage().isBlank())
+        ? ex.getMessage() : "No tiene permisos suficientes";
+    ProblemDetail pd = build(HttpStatus.FORBIDDEN, "Forbidden", detalle, "forbidden", req);
+    pd.setProperty("code", "FORBIDDEN");
+    return pd;
   }
 
   @ExceptionHandler(AuthenticationException.class)

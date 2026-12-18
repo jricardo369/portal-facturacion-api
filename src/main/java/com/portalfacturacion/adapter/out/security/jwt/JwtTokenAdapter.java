@@ -4,6 +4,7 @@ import com.portalfacturacion.application.port.out.security.TokenProviderPort;
 import com.portalfacturacion.configuration.JwtProperties;
 import com.portalfacturacion.domain.model.Usuario;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import java.nio.charset.StandardCharsets;
@@ -42,6 +43,18 @@ public class JwtTokenAdapter implements TokenProviderPort {
   public boolean valido(String token) {
     try {
       parse(token);
+      return true;
+    } catch (Exception ex) {
+      return false;
+    }
+  }
+
+  @Override
+  public boolean expirado(String token) {
+    try {
+      parse(token);
+      return false;
+    } catch (ExpiredJwtException ex) {
       return true;
     } catch (Exception ex) {
       return false;

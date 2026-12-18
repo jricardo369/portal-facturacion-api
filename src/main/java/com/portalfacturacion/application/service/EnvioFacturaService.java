@@ -52,7 +52,7 @@ public class EnvioFacturaService implements EnviarFacturaUseCase {
     CorreoPreparado preparado = construirCorreo(factura);
     List<String> destinatarios = CorreosDestino.parse(correoElectronico);
     enviar(destinatarios, preparado, factura);
-    log.info("Correo enviado a: {} con el asunto: {}", destinatarios, preparado.asunto());
+    log.info("Correo encolado a: {} con el asunto: {}", destinatarios, preparado.asunto());
     return preparado;
   }
 
@@ -74,7 +74,7 @@ public class EnvioFacturaService implements EnviarFacturaUseCase {
     List<String> destinatarios = CorreosDestino.parse(correoElectronico);
     CorreoPreparado preparado = construirCorreo(factura);
     enviar(destinatarios, preparado, factura);
-    log.info("Correo reenviado a: {} con el asunto: {}", destinatarios, preparado.asunto());
+    log.info("Correo reenviado encolado a: {} con el asunto: {}", destinatarios, preparado.asunto());
     return preparado;
   }
 

@@ -22,6 +22,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     this.tokenProvider = tokenProvider;
   }
 
+  public static final String ATTR_TOKEN_EXPIRED = "auth.token.expired";
+
   @Override
   protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                   FilterChain chain) throws ServletException, IOException {
@@ -36,12 +38,33 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
           var auth = new UsernamePasswordAuthenticationToken(username, null,
               List.of(new SimpleGrantedAuthority(role)));
           SecurityContextHolder.getContext().setAuthentication(auth);
+        } else if (tokenProvider.expirado(token)) {
+          SecurityContextHolder.clearContext();
+          request.setAttribute(ATTR_TOKEN_EXPIRED, Boolean.TRUE);
+          escribirError(response, 401, "Unauthorized", "SESSION_EXPIRED",
+              "La sesión expiró. Vuelva a iniciar sesión.");
+          return;
+        } else {
+          SecurityContextHolder.clearContext();
         }
       } catch (Exception ex) {
         SecurityContextHolder.clearContext();
       }
     }
     chain.doFilter(request, response);
+  }
+
+  private void escribirError(HttpServletResponse response, int status, String title,
+                             String code, String detail) throws IOException {
+    if (response.isCommitted()) {
+      return;
+    }
+    response.setStatus(status);
+    response.setContentType("application/problem+json");
+    response.setCharacterEncoding("UTF-8");
+    String safeDetail = detail == null ? "" : detail.replace("\"", "'");
+    response.getWriter().write("{\"title\":\"" + title + "\",\"status\":" + status
+        + ",\"code\":\"" + code + "\",\"detail\":\"" + safeDetail + "\"}");
   }
 
   @Override

@@ -51,7 +51,7 @@ app:
     password: TU_PASSWORD_CORREO
     auth: true
     starttls: true
-    timeout-ms: 8000
+    timeout-ms: 20000
     ruta-layouts: /opt/portal-facturacion-configs/html-mails
     # Logo embebido dentro del correo (cid). Recomendado: no depende de que el
     # cliente de correo pueda descargar imagenes remotas.

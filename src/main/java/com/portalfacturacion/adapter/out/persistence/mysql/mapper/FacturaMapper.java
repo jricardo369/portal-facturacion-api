@@ -17,6 +17,7 @@ public final class FacturaMapper {
         e.getSubtotal(), e.getImpuesto(), e.getTotal(),
         e.getEstatus(), e.getUuid(), e.getFacturapiId(), e.getCancellationStatus(),
         e.getCreatedAt(), e.getUpdatedAt());
+    f.setCorreo(e.getCorreo());
     f.setIva(e.getIva());
     f.setIsr(e.getIsr());
     f.setCedular(e.getCedular());
@@ -32,6 +33,7 @@ public final class FacturaMapper {
     e.setCliente(d.getCliente());
     e.setRfc(d.getRfc());
     e.setRazonSocial(d.getRazonSocial());
+    e.setCorreo(d.getCorreo());
     e.setSubtotal(d.getSubtotal() == null ? java.math.BigDecimal.ZERO : d.getSubtotal());
     e.setImpuesto(d.getImpuesto() == null ? java.math.BigDecimal.ZERO : d.getImpuesto());
     e.setIva(d.getIva() == null ? java.math.BigDecimal.ZERO : d.getIva());

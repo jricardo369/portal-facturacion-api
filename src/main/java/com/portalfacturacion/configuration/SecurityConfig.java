@@ -63,14 +63,27 @@ public class SecurityConfig {
         .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
         .exceptionHandling(e -> e
             .authenticationEntryPoint((req, res, ex) -> {
+              if (res.isCommitted()) {
+                return;
+              }
+              boolean expirada = Boolean.TRUE.equals(req.getAttribute(JwtAuthenticationFilter.ATTR_TOKEN_EXPIRED));
+              String code = expirada ? "SESSION_EXPIRED" : "UNAUTHORIZED";
+              String detail = expirada
+                  ? "La sesión expiró. Vuelva a iniciar sesión."
+                  : "No autorizado. Vuelva a iniciar sesión.";
               res.setStatus(401);
               res.setContentType("application/problem+json");
-              res.getWriter().write("{\"title\":\"Unauthorized\",\"status\":401,\"detail\":\"Token no valido o ausente\"}");
+              res.setCharacterEncoding("UTF-8");
+              res.getWriter().write("{\"title\":\"Unauthorized\",\"status\":401,\"code\":\"" + code + "\",\"detail\":\"" + detail + "\"}");
             })
             .accessDeniedHandler((req, res, ex) -> {
+              if (res.isCommitted()) {
+                return;
+              }
               res.setStatus(403);
               res.setContentType("application/problem+json");
-              res.getWriter().write("{\"title\":\"Forbidden\",\"status\":403,\"detail\":\"No tiene permisos suficientes\"}");
+              res.setCharacterEncoding("UTF-8");
+              res.getWriter().write("{\"title\":\"Forbidden\",\"status\":403,\"code\":\"FORBIDDEN\",\"detail\":\"No tiene permisos suficientes\"}");
             }));
     return http.build();
   }

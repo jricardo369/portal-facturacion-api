@@ -54,7 +54,7 @@ public class FacturaController {
     var pageResult = consultaFacturaService.getFacturas(desde, hasta, noTicket, cliente, rfc, estatus, uuid, createdAt, total, page, size, sort);
     Function<Factura, FacturaResponse> mapper = f -> new FacturaResponse(
         f.getIdFactura(), f.getFolio(), f.getSerie(), f.getFecha(),
-        f.getCliente(), f.getRfc(), f.getRazonSocial(),
+        f.getCliente(), f.getRfc(), f.getRazonSocial(), f.getCorreo(),
         f.getTickets().stream().map(t -> t.getNumeroTicket()).distinct().collect(java.util.stream.Collectors.joining(", ")),
         f.getSubtotal(), f.getImpuesto(), f.getIva(), f.getIsr(), f.getCedular(), f.getTotal(),
         f.getEstatus(), f.getUuid(), f.getFacturapiId(), f.getCancellationStatus(),
